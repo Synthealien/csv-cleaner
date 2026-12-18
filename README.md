@@ -18,7 +18,7 @@ The file never leaves your browser. There is no backend and nothing is uploaded.
 
 ## Try it
 
-Live demo: coming soon.
+Live demo: [https://synthealien.github.io/csv-cleaner/](https://synthealien.github.io/csv-cleaner/)
 
 ## Status
 
