@@ -250,3 +250,135 @@ function terminaEnSalto(texto) {
 function decodificarBytes(bytes) {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
+
+const ENCODING_UNSUPPORTED_MESSAGE = "This file's encoding is not supported. Nothing was changed.";
+
+// True when a byte is a valid UTF-8 continuation byte.
+function esContinuacion(byte) {
+  return byte >= 0x80 && byte <= 0xBF;
+}
+
+// True when any position of the bytes starts a valid UTF-8 sequence of two or
+// more bytes (RFC 3629). A sequence cut off by the end does not count.
+function tieneSecuenciaUtf8Valida(bytes) {
+  let i = 0;
+
+  while (i < bytes.length) {
+    const b1 = bytes[i];
+    const b2 = bytes[i + 1];
+    const b3 = bytes[i + 2];
+    const b4 = bytes[i + 3];
+
+    if (b1 >= 0xC2 && b1 <= 0xDF && esContinuacion(b2)) {
+      return true;
+    }
+
+    if (b1 === 0xE0 && b2 >= 0xA0 && b2 <= 0xBF && esContinuacion(b3)) {
+      return true;
+    }
+
+    if (b1 >= 0xE1 && b1 <= 0xEC && esContinuacion(b2) && esContinuacion(b3)) {
+      return true;
+    }
+
+    if (b1 === 0xED && b2 >= 0x80 && b2 <= 0x9F && esContinuacion(b3)) {
+      return true;
+    }
+
+    if (b1 >= 0xEE && b1 <= 0xEF && esContinuacion(b2) && esContinuacion(b3)) {
+      return true;
+    }
+
+    if (b1 === 0xF0 && b2 >= 0x90 && b2 <= 0xBF && esContinuacion(b3) && esContinuacion(b4)) {
+      return true;
+    }
+
+    if (b1 >= 0xF1 && b1 <= 0xF3 && esContinuacion(b2) && esContinuacion(b3) && esContinuacion(b4)) {
+      return true;
+    }
+
+    if (b1 === 0xF4 && b2 >= 0x80 && b2 <= 0x8F && esContinuacion(b3) && esContinuacion(b4)) {
+      return true;
+    }
+
+    i = i + 1;
+  }
+
+  return false;
+}
+
+// Characters for bytes 80-9F in Windows-1252 (RF-2). The five undefined
+// positions keep null and fall back to their own byte code.
+const TABLA_WINDOWS_1252 = [
+  0x20AC, null, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+  0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, null, 0x017D, null,
+  null, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+  0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, null, 0x017E, 0x0178,
+];
+
+// Decode Windows-1252 bytes in blocks of 8192 (RF-2).
+function decodificarWindows1252(bytes) {
+  const bloques = [];
+  let inicio = 0;
+
+  while (inicio < bytes.length) {
+    const fin = Math.min(inicio + 8192, bytes.length);
+    const codigos = [];
+
+    for (let i = inicio; i < fin; i = i + 1) {
+      const byte = bytes[i];
+
+      if (byte >= 0x80 && byte <= 0x9F) {
+        const caracter = TABLA_WINDOWS_1252[byte - 0x80];
+
+        codigos.push(caracter !== null ? caracter : byte);
+      } else {
+        codigos.push(byte);
+      }
+    }
+
+    bloques.push(String.fromCharCode.apply(null, codigos));
+    inicio = fin;
+  }
+
+  return bloques.join("");
+}
+
+// Decide the encoding of the file and decode it (RF-1, RF-9, RF-10).
+// Returns { text, converted }; throws when the bytes cannot be read safely.
+function decodificarArchivo(bytes) {
+  if (bytes.indexOf(0) !== -1) {
+    throw new Error(ENCODING_UNSUPPORTED_MESSAGE);
+  }
+
+  const primerByte = bytes[0];
+  const segundoByte = bytes[1];
+
+  if ((primerByte === 0xFF && segundoByte === 0xFE) ||
+      (primerByte === 0xFE && segundoByte === 0xFF)) {
+    throw new Error(ENCODING_UNSUPPORTED_MESSAGE);
+  }
+
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+
+    return { text: text, converted: false };
+  } catch (error) {
+    if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+      throw new Error(ENCODING_UNSUPPORTED_MESSAGE);
+    }
+
+    if (bytes.indexOf(0x81) !== -1 || bytes.indexOf(0x8D) !== -1 ||
+        bytes.indexOf(0x8F) !== -1 || bytes.indexOf(0x90) !== -1 ||
+        bytes.indexOf(0x9D) !== -1) {
+      throw new Error(ENCODING_UNSUPPORTED_MESSAGE);
+    }
+
+    if (tieneSecuenciaUtf8Valida(bytes)) {
+      throw new Error(ENCODING_UNSUPPORTED_MESSAGE);
+    }
+
+    // Not valid UTF-8: decode as Windows-1252 (RF-2).
+    return { text: decodificarWindows1252(bytes), converted: true };
+  }
+}

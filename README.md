@@ -9,7 +9,7 @@ A free static web tool that cleans CSV files in your browser.
 - Keeps the header row and the original order.
 - Downloads the result as `name_cleaned.csv` and never overwrites the original.
 - Keeps the original separator.
-- Output is UTF-8 with a BOM.
+- Output is UTF-8. A BOM is kept if the original file had one, and is always added to files converted from Windows-1252.
 - Rejects files larger than 10 MB.
 
 ## Privacy
@@ -22,7 +22,7 @@ Live demo: [https://synthealien.github.io/csv-cleaner/](https://synthealien.gith
 
 ## Status
 
-v1. 117 automated tests run with `node --test`. Tested with an 8.7 MB file (220,000 rows).
+v1. 172 automated tests run with `node --test`. Tested with an 8.7 MB file (220,000 rows).
 
 ## How it was built
 

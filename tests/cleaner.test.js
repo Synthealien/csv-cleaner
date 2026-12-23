@@ -360,3 +360,272 @@ test("decodificarBytes decodes UTF-8 without adding a BOM", function () {
   assert.strictEqual(texto, "a,\u00e9");
   assert.strictEqual(tieneBom(texto), false);
 });
+
+const MENSAJE_RECHAZO = "This file's encoding is not supported. Nothing was changed.";
+
+function assertRechazo(bytes) {
+  assert.throws(function () {
+    decodificarArchivo(bytes);
+  }, { message: MENSAJE_RECHAZO });
+}
+
+test("decodificarArchivo decodes ASCII without conversion", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0x61, 0x2C, 0x62]));
+
+  assert.deepStrictEqual(resultado, { text: "a,b", converted: false });
+});
+
+test("decodificarArchivo decodes UTF-8 without conversion", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xC3, 0xA9]));
+
+  assert.deepStrictEqual(resultado, { text: "\u00e9", converted: false });
+});
+
+test("decodificarArchivo keeps the BOM as the first character", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xEF, 0xBB, 0xBF, 0x61]));
+
+  assert.strictEqual(resultado.text, "\uFEFFa");
+  assert.strictEqual(resultado.converted, false);
+});
+
+test("decodificarArchivo decodes an empty file", function () {
+  const resultado = decodificarArchivo(new Uint8Array([]));
+
+  assert.deepStrictEqual(resultado, { text: "", converted: false });
+});
+
+test("decodificarArchivo rejects a UTF-8 file with a 00 byte", function () {
+  assertRechazo(new Uint8Array([0x61, 0x00, 0x62]));
+});
+
+test("decodificarArchivo rejects a byte followed by 00", function () {
+  assertRechazo(new Uint8Array([0xE9, 0x00]));
+});
+
+test("decodificarArchivo rejects a UTF-16 LE BOM", function () {
+  assertRechazo(new Uint8Array([0xFF, 0xFE, 0x61]));
+});
+
+test("decodificarArchivo rejects a UTF-16 BE BOM", function () {
+  assertRechazo(new Uint8Array([0xFE, 0xFF, 0x61]));
+});
+
+test("decodificarArchivo rejects UTF-16 without a BOM", function () {
+  assertRechazo(new Uint8Array([0x61, 0x00, 0x2C, 0x00]));
+});
+
+test("tieneSecuenciaUtf8Valida accepts a 2-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xC3, 0xA9])), true);
+});
+
+test("tieneSecuenciaUtf8Valida accepts a 3-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xE2, 0x82, 0xAC])), true);
+});
+
+test("tieneSecuenciaUtf8Valida accepts a 4-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xF0, 0x9F, 0x98, 0x80])), true);
+});
+
+test("tieneSecuenciaUtf8Valida accepts the upper bound of a 3-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xED, 0x9F, 0xBF])), true);
+});
+
+test("tieneSecuenciaUtf8Valida finds a sequence in the middle", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0x61, 0xC3, 0xA9])), true);
+});
+
+test("tieneSecuenciaUtf8Valida rejects a lone byte", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xE9])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects ASCII only", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0x61, 0x62])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects an overlong 2-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xC0, 0x80])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects a bad continuation byte", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xC3, 0x28])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects a surrogate 3-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xED, 0xA0, 0x80])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects an overlong 3-byte sequence", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xE0, 0x80, 0x80])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects a 4-byte sequence above U+10FFFF", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xF4, 0x90, 0x80, 0x80])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects a truncated sequence at the end", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([0xE2, 0x82])), false);
+});
+
+test("tieneSecuenciaUtf8Valida rejects an empty file", function () {
+  assert.strictEqual(tieneSecuenciaUtf8Valida(new Uint8Array([])), false);
+});
+
+test("decodificarArchivo rejects a UTF-8 BOM followed by invalid bytes", function () {
+  assertRechazo(new Uint8Array([0xEF, 0xBB, 0xBF, 0x61, 0xE9]));
+});
+
+test("decodificarArchivo rejects the undefined byte 81", function () {
+  assertRechazo(new Uint8Array([0x61, 0x81]));
+});
+
+test("decodificarArchivo rejects the undefined byte 8d", function () {
+  assertRechazo(new Uint8Array([0x61, 0x8D]));
+});
+
+test("decodificarArchivo rejects the undefined byte 8f", function () {
+  assertRechazo(new Uint8Array([0x61, 0x8F]));
+});
+
+test("decodificarArchivo rejects the undefined byte 90", function () {
+  assertRechazo(new Uint8Array([0x61, 0x90]));
+});
+
+test("decodificarArchivo rejects the undefined byte 9d", function () {
+  assertRechazo(new Uint8Array([0x61, 0x9D]));
+});
+
+test("decodificarArchivo rejects a valid sequence mixed with an invalid byte", function () {
+  assertRechazo(new Uint8Array([0xC3, 0xA9, 0xE9]));
+});
+
+test("decodificarArchivo rejects mixed text with a valid sequence and an invalid byte", function () {
+  assertRechazo(new Uint8Array([0x4A, 0x6F, 0x73, 0xC3, 0xA9, 0x20, 0xE9]));
+});
+
+test("decodificarArchivo decodes 81 as a continuation byte without conversion", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xC2, 0x81]));
+
+  assert.deepStrictEqual(resultado, { text: "\u0081", converted: false });
+});
+
+test("decodificarArchivo decodes a valid UTF-8 BOM with an accent without conversion", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xEF, 0xBB, 0xBF, 0xC3, 0xA9]));
+
+  assert.strictEqual(resultado.text, "\uFEFF\u00e9");
+  assert.strictEqual(resultado.converted, false);
+});
+
+test("decodificarWindows1252 decodes e9 as an accent", function () {
+  assert.strictEqual(decodificarWindows1252(new Uint8Array([0xE9])), "\u00E9");
+});
+
+test("decodificarWindows1252 decodes 4a 6f 73 e9", function () {
+  assert.strictEqual(
+    decodificarWindows1252(new Uint8Array([0x4A, 0x6F, 0x73, 0xE9])),
+    "Jos\u00E9"
+  );
+});
+
+test("decodificarWindows1252 keeps ASCII unchanged", function () {
+  assert.strictEqual(
+    decodificarWindows1252(new Uint8Array([0x41, 0x62, 0x63])),
+    "Abc"
+  );
+});
+
+test("decodificarWindows1252 decodes a0 as NBSP", function () {
+  assert.strictEqual(decodificarWindows1252(new Uint8Array([0xA0])), "\u00A0");
+});
+
+test("decodificarWindows1252 decodes ff as y with diaeresis", function () {
+  assert.strictEqual(decodificarWindows1252(new Uint8Array([0xFF])), "\u00FF");
+});
+
+test("decodificarWindows1252 decodes a1 as inverted exclamation", function () {
+  assert.strictEqual(decodificarWindows1252(new Uint8Array([0xA1])), "\u00A1");
+});
+
+test("decodificarWindows1252 maps the 80-9f table", function () {
+  const tabla = [
+    [0x80, "\u20AC"],
+    [0x82, "\u201A"],
+    [0x83, "\u0192"],
+    [0x84, "\u201E"],
+    [0x85, "\u2026"],
+    [0x86, "\u2020"],
+    [0x87, "\u2021"],
+    [0x88, "\u02C6"],
+    [0x89, "\u2030"],
+    [0x8A, "\u0160"],
+    [0x8B, "\u2039"],
+    [0x8C, "\u0152"],
+    [0x8E, "\u017D"],
+    [0x91, "\u2018"],
+    [0x92, "\u2019"],
+    [0x93, "\u201C"],
+    [0x94, "\u201D"],
+    [0x95, "\u2022"],
+    [0x96, "\u2013"],
+    [0x97, "\u2014"],
+    [0x98, "\u02DC"],
+    [0x99, "\u2122"],
+    [0x9A, "\u0161"],
+    [0x9B, "\u203A"],
+    [0x9C, "\u0153"],
+    [0x9E, "\u017E"],
+    [0x9F, "\u0178"],
+  ];
+
+  tabla.forEach(function (par) {
+    const texto = decodificarWindows1252(new Uint8Array([par[0]]));
+
+    assert.strictEqual(texto, par[1]);
+  });
+});
+
+test("decodificarWindows1252 decodes 100000 bytes in blocks without a stack error", function () {
+  const bytes = new Uint8Array(100000);
+  bytes.fill(0xE9);
+
+  const texto = decodificarWindows1252(bytes);
+
+  assert.strictEqual(texto.length, 100000);
+  assert.strictEqual(texto, "\u00E9".repeat(100000));
+});
+
+test("decodificarArchivo converts Windows-1252 without a valid UTF-8 sequence", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0x4A, 0x6F, 0x73, 0xE9]));
+
+  assert.deepStrictEqual(resultado, { text: "Jos\u00E9", converted: true });
+});
+
+test("decodificarArchivo converts an overlong UTF-8 sequence as Windows-1252", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xC0, 0x80]));
+
+  assert.deepStrictEqual(resultado, { text: "\u00C0\u20AC", converted: true });
+});
+
+test("decodificarArchivo converts a surrogate as Windows-1252", function () {
+  const resultado = decodificarArchivo(new Uint8Array([0xED, 0xA0, 0x80]));
+
+  assert.deepStrictEqual(resultado, { text: "\u00ED\u00A0\u20AC", converted: true });
+});
+
+test("decodificarArchivo rejects a 4-byte sequence above U+10FFFF", function () {
+  assertRechazo(new Uint8Array([0xF4, 0x90, 0x80, 0x80]));
+});
+
+test("decodificarArchivo converts a Windows-1252 sample with accents", function () {
+  const bytes = new Uint8Array([
+    0x4A, 0x6F, 0x73, 0xE9, 0x3B, 0x42, 0x6F, 0x67, 0x6F, 0x74, 0xE1, 0x3B,
+    0x4D, 0x61, 0x72, 0xED, 0x61, 0x3B, 0x4D, 0x65, 0x64, 0x65, 0x6C, 0x6C,
+    0xED, 0x6E,
+  ]);
+
+  const resultado = decodificarArchivo(bytes);
+
+  assert.deepStrictEqual(resultado, {
+    text: "Jos\u00E9;Bogot\u00E1;Mar\u00EDa;Medell\u00EDn",
+    converted: true,
+  });
+});

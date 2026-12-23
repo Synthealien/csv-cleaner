@@ -1,0 +1,17 @@
+# Tareas — Spec 002
+- [x] **T1. Guardar spec, plan y tareas en el repo; nota en RF-9 de la spec 001.** (docs)
+  - Hecho cuando: los tres archivos están en specs/002-codificacion/ y la spec 001 tiene la nota.
+- [x] **T2. UTF-8 válido y rechazos de 00 y BOM UTF-16.** RF-1, RF-9, RF-10
+  - Hecho cuando: tests con bytes reales en verde y los 117 anteriores siguen en verde.
+- [x] **T3. Rechazos de RF-5: byte no definido, BOM UTF-8 con bytes inválidos y archivo mixto.** RF-5
+  - Hecho cuando: tests con bytes reales en verde.
+- [x] **T4. Decodificar Windows-1252 por bloques.** RF-2
+  - Hecho cuando: e9->é, 80->€, a0->NBSP y los inválidos c0 80, ed a0 80, f4 90 80 80 no se leen como UTF-8.
+- [x] **T5. Integrar en parseCsvFile: hasBom true y encodingWarning.** RF-3, RF-6, RF-7, RF-8
+  - Hecho cuando: un test con File confirma converted, hasBom y aviso; los archivos UTF-8 se comportan igual que antes.
+- [x] **T6. Mostrar el aviso en la vista previa.** RF-3
+  - Hecho cuando: con prueba_ansi.csv se ve el aviso y desaparece al cargar un UTF-8.
+- [x] **T7. Test de punta a punta ANSI -> exportar.** RF-4, RF-7, RF-8
+  - Hecho cuando: el texto exportado empieza por BOM, contiene é y no contiene U+FFFD.
+- [x] **T8. Corregir la frase del BOM en README.md y actualizar MEMORY.md.**
+  - Hecho cuando: el README describe el BOM como lo hace la web y MEMORY.md está al día.

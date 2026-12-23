@@ -1,6 +1,6 @@
 // Tests for js/parser.js. Papa Parse is loaded with require and left as a
-// global; then js/cleaner.js and js/parser.js are loaded with eval, in that
-// order, like in tests/cleaner.test.js.
+// global; then js/cleaner.js, js/parser.js and js/exporter.js are loaded with
+// eval, in that order, like in tests/cleaner.test.js.
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -11,9 +11,11 @@ global.Papa = require("../js/vendor/papaparse.min.js");
 
 const cleanerSource = fs.readFileSync(path.join(__dirname, "..", "js", "cleaner.js"), "utf8");
 const parserSource = fs.readFileSync(path.join(__dirname, "..", "js", "parser.js"), "utf8");
+const exporterSource = fs.readFileSync(path.join(__dirname, "..", "js", "exporter.js"), "utf8");
 
 eval(cleanerSource);
 eval(parserSource);
+eval(exporterSource);
 
 test("parsearTexto ignores the empty lines", function () {
   const result = parsearTexto("a,b\n\n1,2\n\n3,4\n");
@@ -180,4 +182,119 @@ test("parsearTexto keeps two lone quotes in unquoted cells", function () {
   const result = parsearTexto("id,n\r\n1,5\" tubo\r\n2,6\" tubo\r\n3,c");
 
   assert.deepStrictEqual(result.rows, [["1", "5\" tubo"], ["2", "6\" tubo"], ["3", "c"]]);
+});
+
+test("parseCsvFile reads ANSI as Windows-1252 and warns", async function () {
+  const bytes = new Uint8Array([
+    0x4E, 0x6F, 0x6D, 0x62, 0x72, 0x65, 0x3B, 0x43, 0x69, 0x75, 0x64, 0x61, 0x64,
+    0x0A, 0x4A, 0x6F, 0x73, 0xE9, 0x3B, 0x42, 0x6F, 0x67, 0x6F, 0x74, 0xE1,
+  ]);
+  const file = new File([bytes], "ansi.csv");
+
+  const resultado = await parseCsvFile(file);
+
+  assert.strictEqual(resultado.hasBom, true);
+  assert.strictEqual(
+    resultado.encodingWarning,
+    "Detected non-UTF-8 encoding; read as Windows-1252."
+  );
+  assert.deepStrictEqual(resultado.rows, [["Jos\u00E9", "Bogot\u00E1"]]);
+});
+
+test("parseCsvFile reads UTF-8 with accents without a warning", async function () {
+  const bytes = new Uint8Array([
+    0x4E, 0x6F, 0x6D, 0x62, 0x72, 0x65, 0x3B, 0x43, 0x69, 0x75, 0x64, 0x61, 0x64,
+    0x0A, 0x4A, 0x6F, 0x73, 0xC3, 0xA9, 0x3B, 0x42, 0x6F, 0x67, 0x6F, 0x74, 0xC3, 0xA1,
+  ]);
+  const file = new File([bytes], "utf8.csv");
+
+  const resultado = await parseCsvFile(file);
+
+  assert.strictEqual(resultado.hasBom, false);
+  assert.strictEqual(resultado.encodingWarning, null);
+  assert.deepStrictEqual(resultado.rows, [["Jos\u00E9", "Bogot\u00E1"]]);
+});
+
+test("parseCsvFile keeps the BOM without a warning", async function () {
+  const bytes = new Uint8Array([
+    0xEF, 0xBB, 0xBF, 0x61, 0x2C, 0x62, 0x0A, 0x31, 0x2C, 0x32,
+  ]);
+  const file = new File([bytes], "bom.csv");
+
+  const resultado = await parseCsvFile(file);
+
+  assert.strictEqual(resultado.hasBom, true);
+  assert.strictEqual(resultado.encodingWarning, null);
+});
+
+test("parseCsvFile reads ASCII without a warning", async function () {
+  const bytes = new Uint8Array([0x61, 0x2C, 0x62, 0x0A, 0x31, 0x2C, 0x32]);
+  const file = new File([bytes], "ascii.csv");
+
+  const resultado = await parseCsvFile(file);
+
+  assert.strictEqual(resultado.hasBom, false);
+  assert.strictEqual(resultado.encodingWarning, null);
+});
+
+test("parseCsvFile rejects a file with a 00 byte", async function () {
+  const file = new File([new Uint8Array([0x61, 0x00, 0x62])], "cero.csv");
+
+  await assert.rejects(parseCsvFile(file), {
+    message: "This file's encoding is not supported. Nothing was changed.",
+  });
+});
+
+test("parseCsvFile rejects a mixed file", async function () {
+  const file = new File([new Uint8Array([0xC3, 0xA9, 0xE9])], "mixto.csv");
+
+  await assert.rejects(parseCsvFile(file), {
+    message: "This file's encoding is not supported. Nothing was changed.",
+  });
+});
+
+test("parseCsvFile rejects ANSI with an unclosed quote as an unclosed quote", async function () {
+  const file = new File([new Uint8Array([0x22, 0x4A, 0x6F, 0x73, 0xE9])], "comillas.csv");
+
+  await assert.rejects(parseCsvFile(file), {
+    message: "This file has an unclosed quote. Nothing was changed. Please fix the file and try again.",
+  });
+});
+
+test("ANSI file is cleaned and exported as UTF-8 with BOM", async function () {
+  const bytes = new Uint8Array([
+    0x4E, 0x6F, 0x6D, 0x62, 0x72, 0x65, 0x3B, 0x43, 0x69, 0x75, 0x64, 0x61, 0x64, 0x0A,
+    0x4A, 0x6F, 0x73, 0xE9, 0x3B, 0x42, 0x6F, 0x67, 0x6F, 0x74, 0xE1, 0x0A,
+    0x20, 0x4A, 0x6F, 0x73, 0xE9, 0x20, 0x3B, 0x42, 0x6F, 0x67, 0x6F, 0x74, 0xE1,
+  ]);
+  const file = new File([bytes], "ansi.csv");
+  const parsedData = await parseCsvFile(file);
+  const cleaned = limpiar(parsedData.headers, parsedData.rows);
+  const exported = textoExportado(
+    cleaned.headers,
+    cleaned.filas,
+    parsedData.delimiter,
+    parsedData.newline,
+    parsedData.hasBom,
+    parsedData.endsWithNewline
+  );
+
+  assert.strictEqual(exported, "\uFEFFNombre;Ciudad\nJos\u00E9;Bogot\u00E1");
+
+  const hex = Array.from(new TextEncoder().encode(exported), function (byte) {
+    return byte.toString(16).padStart(2, "0");
+  }).join("");
+
+  assert.strictEqual(hex.startsWith("efbbbf"), true);
+  assert.strictEqual(hex.includes("c3a9"), true);
+  assert.strictEqual(hex.includes("efbfbd"), false);
+});
+
+test("parseCsvFile checks the size before the encoding", async function () {
+  const bytes = new Uint8Array(10 * 1024 * 1024 + 1);
+  const file = new File([bytes], "grande.csv");
+
+  await assert.rejects(parseCsvFile(file), {
+    message: "This file is too large. The maximum size is 10 MB.",
+  });
 });

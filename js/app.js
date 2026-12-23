@@ -69,6 +69,21 @@ function buildPreviewTable(table, headers, rows) {
   table.appendChild(tbody);
 }
 
+// Show the encoding notice before the preview (RF-3).
+function showEncodingWarning(text) {
+  const warning = document.getElementById("encoding-warning");
+
+  warning.textContent = text;
+  warning.hidden = false;
+}
+
+function hideEncodingWarning() {
+  const warning = document.getElementById("encoding-warning");
+
+  warning.textContent = "";
+  warning.hidden = true;
+}
+
 const fileInput = document.getElementById("file-input");
 
 fileInput.addEventListener("change", function () {
@@ -81,6 +96,7 @@ fileInput.addEventListener("change", function () {
   // Empty the input so choosing the same file again fires "change".
   fileInput.value = "";
 
+  hideEncodingWarning();
   originalFile = file;
   parsedData = null;
   cleanedText = null;
@@ -89,6 +105,11 @@ fileInput.addEventListener("change", function () {
     .then(function (result) {
       parsedData = result;
       cleanedText = null;
+      if (parsedData.encodingWarning) {
+        showEncodingWarning(parsedData.encodingWarning);
+      } else {
+        hideEncodingWarning();
+      }
       document.getElementById("file-name").textContent = file.name;
       document.getElementById("file-size").textContent = formatFileSize(file.size);
       buildPreviewTable(
@@ -99,6 +120,7 @@ fileInput.addEventListener("change", function () {
       showState("preview");
     })
     .catch(function (error) {
+      hideEncodingWarning();
       originalFile = null;
       parsedData = null;
       cleanedText = null;
@@ -109,6 +131,7 @@ fileInput.addEventListener("change", function () {
 
 // "Try again" takes the user back to the start screen.
 document.getElementById("try-again-button").addEventListener("click", function () {
+  hideEncodingWarning();
   showState("initial");
 });
 
@@ -149,6 +172,7 @@ document.getElementById("clean-button").addEventListener("click", function () {
       showState("results");
     } catch (error) {
       console.error(error);
+      hideEncodingWarning();
       document.getElementById("error-message").textContent =
         "This is an unexpected error. Nothing was changed.";
       cleanedText = null;
@@ -175,6 +199,7 @@ document.getElementById("download-button").addEventListener("click", function ()
 
 // Both "go back" buttons clear the stored file and return to the start.
 function resetToInitial() {
+  hideEncodingWarning();
   originalFile = null;
   parsedData = null;
   cleanedText = null;

@@ -176,6 +176,17 @@ label.button:has(+ #file-input:focus-visible) {
 /* --------------------------------------------------------------------------
    5. Preview table
    -------------------------------------------------------------------------- */
+#encoding-warning {
+  margin: 0.75rem 0 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-align: left;
+}
+
 .table-wrapper {
   max-width: 100%;
   margin-top: 0.75rem;

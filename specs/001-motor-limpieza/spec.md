@@ -61,6 +61,7 @@ original. La prioridad es la integridad del archivo por encima de la comodidad.
   saltos dentro de un campo entre comillas son contenido y no se modifican.
 - RF-9: SI el archivo original tiene BOM, ENTONCES EL SISTEMA añade BOM al
   archivo exportado; SI no lo tiene, ENTONCES exporta sin BOM.
+  (Nota: excepción en archivos convertidos de Windows-1252, ver RF-8 de la spec 002.)
 - RF-10: CUANDO el usuario pide descargar el resultado, EL SISTEMA genera un
   archivo nuevo cuyo nombre es el del original sin su extensión `.csv` (en
   mayúsculas o minúsculas) más `_cleaned.csv`; si el original no tiene extensión,

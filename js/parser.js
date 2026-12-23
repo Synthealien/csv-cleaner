@@ -3,6 +3,9 @@
 
 const MAX_FILE_SIZE_MB = 10;
 
+// Warning shown when a file is converted from Windows-1252 (RF-3).
+const ENCODING_WARNING_MESSAGE = "Detected non-UTF-8 encoding; read as Windows-1252.";
+
 /**
  * Parse CSV text and return its headers, rows, delimiter and warnings.
  * Pure: the same text always gives the same result (RF-6, RF-7, RF-9, RF-13,
@@ -70,9 +73,10 @@ function parsearTexto(texto) {
 }
 
 /**
- * Read a CSV file and resolve with the same data as parsearTexto.
+ * Read a CSV file and resolve with the same data as parsearTexto plus
+ * encodingWarning.
  * @param {File} file - The file chosen by the user.
- * @returns {Promise<{headers: string[], rows: string[][], delimiter: string, errors: Array, newline: string, hasBom: boolean, endsWithNewline: boolean}>}
+ * @returns {Promise<{headers: string[], rows: string[][], delimiter: string, errors: Array, newline: string, hasBom: boolean, endsWithNewline: boolean, encodingWarning: string|null}>}
  */
 function parseCsvFile(file) {
   return new Promise(function (resolve, reject) {
@@ -98,14 +102,23 @@ function parseCsvFile(file) {
     }
 
     file.arrayBuffer().then(function (buffer) {
+      let decodificado;
       let resultado;
 
       try {
-        resultado = parsearTexto(decodificarBytes(new Uint8Array(buffer)));
+        decodificado = decodificarArchivo(new Uint8Array(buffer));
+        resultado = parsearTexto(decodificado.text);
       } catch (error) {
         // The message comes from the parsing layer (RF-13, RF-15).
         reject(error);
         return;
+      }
+
+      if (decodificado.converted) {
+        resultado.hasBom = true;
+        resultado.encodingWarning = ENCODING_WARNING_MESSAGE;
+      } else {
+        resultado.encodingWarning = null;
       }
 
       resolve(resultado);
